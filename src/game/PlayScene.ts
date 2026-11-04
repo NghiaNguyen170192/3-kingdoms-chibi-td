@@ -4,14 +4,14 @@ import { ENERGY, MAPS, heroDef, mapById } from "../data.js";
 import { collectLoot, createNewPlayer, grantClearReward } from "../player.js";
 import { browserStore, createAccount, loadGame, writeGame, type GameSave, type PlayerAccount } from "../save.js";
 import { Rng } from "../rng.js";
-import { renderInventory } from "./inventoryPanel.js";
+import { renderBlacksmith, renderHideout, renderInventory } from "./inventoryPanel.js";
 import { EnemyActor } from "./enemyActor.js";
 import { HeroActor } from "./heroActor.js";
 import { renderHeroSheet, renderSharedBag } from "./heroSheet.js";
 import { queueImbuedEffects, registerImbuedEffects, spawnImbuedEffect } from "./imbuedEffect.js";
 import { FOREST_COLS, FOREST_KEY, queueForestSheet } from "./forestSheet.js";
 import { characterTextureKeys, queueCharacterSheets } from "./manaSeedLoad.js";
-import { enemyLook, facingToward, armedLook } from "./manaSeed.js";
+import { enemyLook, facingToward, armedLook, weaponRarityGlow } from "./manaSeed.js";
 import { bindRosterPanel } from "./rosterPanel.js";
 import {
   MAP_COLS,
@@ -52,7 +52,9 @@ export class PlayScene extends Phaser.Scene {
   private inventoryEl!: HTMLElement;
   private inventoryBody!: HTMLElement;
   private bagEl!: HTMLElement;
-  private dockMode: "heroes" | "bag" | "friend" = "heroes";
+  private blacksmithEl!: HTMLElement;
+  private hideoutEl!: HTMLElement;
+  private dockMode: "heroes" | "bag" | "blacksmith" | "hideout" | "friend" = "heroes";
   private dockButtons = new Map<string, HTMLButtonElement>();
   private dismissSelection?: (ev: PointerEvent) => void;
 
@@ -91,8 +93,7 @@ export class PlayScene extends Phaser.Scene {
     this.map = playMap(selectedMap(save?.mapId));
     if (!this.demoMode()) this.restoreSetup(save);
     this.tiles = generateTiles(this.map);
-    this.drawMap();
-    this.drawDock();
+    this.paintBackdrop();
     this.bindDom();
     this.refreshHeroViews();
     this.refreshSheet();
@@ -188,6 +189,8 @@ export class PlayScene extends Phaser.Scene {
       });
     }
     this.bagEl = document.querySelector<HTMLElement>("#shared-bag")!;
+    this.blacksmithEl = document.querySelector<HTMLElement>("#blacksmith")!;
+    this.hideoutEl = document.querySelector<HTMLElement>("#hideout")!;
     this.showDock();
     this.refreshHud();
     const dockObserver = new ResizeObserver(() => this.placeOverlays());
@@ -227,28 +230,49 @@ export class PlayScene extends Phaser.Scene {
     return !this.runtime || this.runtime.waitingForNextWave;
   }
 
-  private drawMap(): void {
-    const g = this.add.graphics();
+  /**
+   * Tiles, slot borders, and the dock are static. Chibi Sands has the most
+   * borders, so they are drawn once into one texture instead of every frame.
+   */
+  private paintBackdrop(): void {
+    const board = this.add.renderTexture(0, 0, this.scale.width, this.scale.height).setOrigin(0, 0).setDepth(0);
+    board.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    const stamps: Phaser.GameObjects.Image[] = [];
+    const stamp = (x: number, y: number, frame: number, tint?: number) => {
+      const image = this.make.image({ x, y, key: FOREST_KEY, frame }, false);
+      image.setOrigin(0, 0).setDisplaySize(TILE_PX, TILE_PX);
+      if (tint != null) image.setTint(tint);
+      stamps.push(image);
+    };
+    const ink = this.make.graphics({}, false);
     for (const row of this.tiles) {
       for (const tile of row) {
         const x = MAP_PAD + tile.col * TILE_PX;
         const y = MAP_PAD + tile.row * TILE_PX;
         const frame = tile.sheetRow * FOREST_COLS + tile.sheetCol;
-        const image = this.add
-          .image(x, y, FOREST_KEY, frame)
-          .setOrigin(0, 0)
-          .setDisplaySize(TILE_PX, TILE_PX)
-          .setDepth(0);
-        if (tile.kind === "grass" && this.map.ground === "snow") image.setTint(0xc5d4e8);
-        if (tile.kind === "grass" && this.map.ground === "sand") image.setTint(0xe4c888);
-        g.lineStyle(1, 0x163016, 0.35);
-        g.strokeRect(x, y, TILE_PX, TILE_PX);
+        let tint: number | undefined;
+        if (tile.kind === "grass" && this.map.ground === "snow") tint = 0xc5d4e8;
+        if (tile.kind === "grass" && this.map.ground === "sand") tint = 0xe4c888;
+        stamp(x, y, frame, tint);
+        ink.lineStyle(1, 0x163016, 0.35);
+        ink.strokeRect(x, y, TILE_PX, TILE_PX);
         if (tile.placeable) {
-          g.lineStyle(3, SLOT_BORDER, 1);
-          g.strokeRect(x + 3, y + 3, TILE_PX - 6, TILE_PX - 6);
+          ink.lineStyle(3, SLOT_BORDER, 1);
+          ink.strokeRect(x + 3, y + 3, TILE_PX - 6, TILE_PX - 6);
         }
       }
     }
+    const dockTop = MAP_PAD + MAP_ROWS * TILE_PX;
+    for (let row = 0; row < UI_ROWS; row++) {
+      for (let col = 0; col < MAP_COLS; col++) {
+        const frame = 5 * FOREST_COLS + ((col + row) % 2 === 0 ? 1 : 2);
+        stamp(MAP_PAD + col * TILE_PX, dockTop + row * TILE_PX, frame, 0x4e5a40);
+      }
+    }
+    board.draw(stamps);
+    board.draw(ink);
+    for (const image of stamps) image.destroy();
+    ink.destroy();
 
     const seen = new Set<string>();
     for (const path of this.map.paths) {
@@ -266,23 +290,6 @@ export class PlayScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(2);
     }
-    g.setDepth(1);
-  }
-
-  /** Two grass rows under the battlefield. Not placeable. */
-  private drawDock(): void {
-    const top = MAP_PAD + MAP_ROWS * TILE_PX;
-    for (let row = 0; row < UI_ROWS; row++) {
-      for (let col = 0; col < MAP_COLS; col++) {
-        const frame = 5 * FOREST_COLS + ((col + row) % 2 === 0 ? 1 : 2);
-        this.add
-          .image(MAP_PAD + col * TILE_PX, top + row * TILE_PX, FOREST_KEY, frame)
-          .setOrigin(0, 0)
-          .setDisplaySize(TILE_PX, TILE_PX)
-          .setTint(0x4e5a40)
-          .setDepth(3);
-      }
-    }
   }
 
   /** Starts the battle, and sends the next wave once a wave is cleared. */
@@ -299,7 +306,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private onDock(key: string): void {
-    if (key === "heroes" || key === "bag" || key === "friend") {
+    if (key === "heroes" || key === "bag" || key === "blacksmith" || key === "hideout" || key === "friend") {
       this.dockMode = key;
       this.showDock();
     }
@@ -310,8 +317,12 @@ export class PlayScene extends Phaser.Scene {
     const friend = document.querySelector<HTMLElement>("#friend-dock");
     if (roster) roster.hidden = this.dockMode !== "heroes";
     if (this.bagEl) this.bagEl.hidden = this.dockMode !== "bag";
+    if (this.blacksmithEl) this.blacksmithEl.hidden = this.dockMode !== "blacksmith";
+    if (this.hideoutEl) this.hideoutEl.hidden = this.dockMode !== "hideout";
     if (friend) friend.hidden = this.dockMode !== "friend";
     if (this.dockMode === "bag") this.refreshBag();
+    if (this.dockMode === "blacksmith") this.refreshBlacksmith();
+    if (this.dockMode === "hideout") this.refreshHideout();
     this.paintDock();
     this.placeOverlays();
   }
@@ -384,6 +395,14 @@ export class PlayScene extends Phaser.Scene {
     el.style.width = `${Math.max(0, Math.round(width))}px`;
   }
 
+  /** Keep a dock panel inside the window so its buttons stay clickable. */
+  private fitBelowFold(el: HTMLElement): void {
+    const top = el.getBoundingClientRect().top;
+    const room = window.innerHeight - top - 8;
+    el.style.maxHeight = `${Math.max(72, Math.floor(room))}px`;
+    el.style.overflow = "auto";
+  }
+
   /** Left edge of the Heroes button, just under the button row, out to the Fight button. */
   private stripFrame(): { x: number; y: number; width: number } {
     const heroes = document.querySelector("[data-dock=heroes]");
@@ -438,6 +457,14 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     if (this.bagEl && !this.bagEl.hidden) this.pinStrip(this.bagEl, strip.x, strip.y, strip.width);
+    if (this.blacksmithEl && !this.blacksmithEl.hidden) {
+      this.pinStrip(this.blacksmithEl, strip.x, strip.y, strip.width);
+      this.fitBelowFold(this.blacksmithEl);
+    }
+    if (this.hideoutEl && !this.hideoutEl.hidden) {
+      this.pinStrip(this.hideoutEl, strip.x, strip.y, strip.width);
+      this.fitBelowFold(this.hideoutEl);
+    }
     if (friend && !friend.hidden) this.pinStrip(friend, strip.x, strip.y, Math.min(strip.width, 240));
     this.placeMapPick();
     this.placeHeroSheet();
@@ -500,6 +527,38 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
+  private refreshBlacksmith(): void {
+    if (!this.blacksmithEl) return;
+    renderBlacksmith(this.blacksmithEl, this.player, new Rng(this.seed + 99 + this.player.inventory.length), () => {
+      this.runtime?.refreshHeroStats();
+      this.refreshHeroViews();
+      this.refreshSheet();
+      this.refreshBlacksmith();
+      this.refreshRoster();
+      this.refreshHud();
+      this.persist();
+    });
+  }
+
+  private refreshHideout(): void {
+    if (!this.hideoutEl) return;
+    renderHideout(this.hideoutEl, this.player, () => {
+      for (const heroId of [...this.placements.keys()]) {
+        if (this.player.heroes.some((hero) => hero.id === heroId)) continue;
+        this.placements.delete(heroId);
+        this.runtime?.removeHero(heroId);
+        if (this.selectedHeroId === heroId) this.selectedHeroId = null;
+      }
+      this.runtime?.refreshHeroStats();
+      this.refreshHeroViews();
+      this.refreshSheet();
+      this.refreshHideout();
+      this.refreshRoster();
+      this.refreshHud();
+      this.persist();
+    });
+  }
+
   private paintDock(): void {
     for (const [key, button] of this.dockButtons) {
       button.classList.toggle("on", key === this.dockMode);
@@ -515,6 +574,8 @@ export class PlayScene extends Phaser.Scene {
     if (this.sheetEl?.contains(target)) return;
     if (document.querySelector("#roster")?.contains(target)) return;
     if (this.bagEl?.contains(target)) return;
+    if (this.blacksmithEl?.contains(target)) return;
+    if (this.hideoutEl?.contains(target)) return;
     if (target instanceof Element && target.closest("#game canvas")) return;
     this.clearSelection();
   }
@@ -602,6 +663,7 @@ export class PlayScene extends Phaser.Scene {
         heroDef(hero.defId).name,
         heroId === this.selectedHeroId,
         look.weaponTint ?? 0xffffff,
+        hero.equipment.mainHand ? weaponRarityGlow(hero.equipment.mainHand.rarity) : null,
       );
       actor.setCombat(true);
       this.heroActors.set(heroId, actor);
@@ -651,6 +713,8 @@ export class PlayScene extends Phaser.Scene {
       this.refreshHeroViews();
       this.refreshSheet();
       if (this.dockMode === "bag") this.refreshBag();
+      if (this.dockMode === "blacksmith") this.refreshBlacksmith();
+      if (this.dockMode === "hideout") this.refreshHideout();
       this.refreshRoster();
       this.refreshHud();
       this.placeOverlays();
@@ -815,7 +879,7 @@ export class PlayScene extends Phaser.Scene {
       title,
       `Castle ${result.castleHp}/${result.castleMaxHp}   leaks ${result.leaks}`,
       `Loot  gold +${result.loot.gold}   items ${result.loot.items.length}   gems ${result.loot.gems.length}${result.loot.energy ? `   energy battery +${result.loot.energy}` : ""}`,
-      result.victory ? "Spoils are open — merge items, gems, and heroes." : "Open spoils to merge what you kept.",
+      result.victory ? "Spoils list the loot from this run." : "Spoils list the loot kept from this run.",
     ].join("\n");
     if (result.victory && !this.rewarded) {
       this.rewarded = true;
@@ -843,12 +907,8 @@ export class PlayScene extends Phaser.Scene {
     this.inventoryEl.classList.add("open");
     const title = document.querySelector("#inventory-title");
     if (title) title.textContent = victory ? "Spoils — 20 waves cleared" : "Spoils";
-    renderInventory(this.inventoryBody, this.player, new Rng(this.seed + 99), victory, () => {
-      this.openInventory(victory);
-      this.refreshSheet();
-      this.refreshRoster();
-      this.persist();
-    });
+    const loot = this.runtime?.result?.loot ?? { gold: 0, items: [], gems: [], fragments: {}, energy: 0 };
+    renderInventory(this.inventoryBody, loot, victory);
   }
 }
 

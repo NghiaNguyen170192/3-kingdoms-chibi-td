@@ -1,5 +1,5 @@
 import { characterSheetUrl } from "./manaSeedLoad.js";
-import { FRAME, animFrames, weaponInFront, type HeroLook, type Layer, type Page } from "./manaSeed.js";
+import { FRAME, animFrames, weaponInFront, type HeroLook, type Layer, type Page, type WeaponGlow } from "./manaSeed.js";
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 const scratch = document.createElement("canvas");
@@ -20,7 +20,12 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 /** Combat idle, facing down, on a canvas. Returns a stop function for the next render. */
-export function mountHeroPortrait(canvas: HTMLCanvasElement, look: HeroLook, portraitScale = 2): () => void {
+export function mountHeroPortrait(
+  canvas: HTMLCanvasElement,
+  look: HeroLook,
+  portraitScale = 2,
+  glow?: WeaponGlow | null,
+): () => void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return () => {};
   ctx.imageSmoothingEnabled = false;
@@ -49,11 +54,22 @@ export function mountHeroPortrait(canvas: HTMLCanvasElement, look: HeroLook, por
         ? [weapon, ...layers.filter((layer) => layer.layer !== "6tla")]
         : layers;
     for (const layer of order) {
-      if (layer.layer === "6tla" && tint !== 0xffffff) {
-        drawTinted(ctx, layer.image, sx, sy, dx, dy, dw, dh, tint);
-      } else {
-        ctx.drawImage(layer.image, sx, sy, FRAME, FRAME, dx, dy, dw, dh);
+      const paint = () => {
+        if (layer.layer === "6tla" && tint !== 0xffffff) {
+          drawTinted(ctx, layer.image, sx, sy, dx, dy, dw, dh, tint);
+        } else {
+          ctx.drawImage(layer.image, sx, sy, FRAME, FRAME, dx, dy, dw, dh);
+        }
+      };
+      if (layer.layer === "6tla" && glow) {
+        ctx.save();
+        ctx.shadowColor = `#${glow.color.toString(16).padStart(6, "0")}`;
+        ctx.shadowBlur = glow.blur;
+        ctx.globalAlpha = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(now / 320));
+        paint();
+        ctx.restore();
       }
+      paint();
     }
     raf = requestAnimationFrame(draw);
   };

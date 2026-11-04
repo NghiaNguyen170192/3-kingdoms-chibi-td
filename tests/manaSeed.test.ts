@@ -10,6 +10,7 @@ import {
   heroLook,
   requiredSheets,
   weaponForImbued,
+  weaponRarityGlow,
   sheetRelativePath,
   weaponInFront,
 } from "../src/game/manaSeed.js";
@@ -28,6 +29,13 @@ describe("mana seed looks", () => {
       const path = join(root, sheetRelativePath(sheet.page, sheet.layer, sheet.code));
       expect(existsSync(path), path).toBe(true);
     }
+  });
+
+  it("gives each weapon rarity its own glow, stronger toward mythic", () => {
+    const order = ["normal", "magic", "rare", "unique", "legendary", "mythic"] as const;
+    const alphas = order.map((rarity) => weaponRarityGlow(rarity).alpha);
+    expect(alphas).toEqual([...alphas].sort((a, b) => a - b));
+    expect(new Set(order.map((rarity) => weaponRarityGlow(rarity).color)).size).toBe(order.length);
   });
 
   it("matches one imbued gem to a weapon color and uses the brightest sheet for several", () => {

@@ -3,7 +3,7 @@ import { socket, suggestSlot, unequip, unsocket, wear } from "../player.js";
 import { computeHeroStats, formatItem } from "../stats.js";
 import type { EquipSlot, GemFamily, HeroInstance, Item, PlayerState, Rarity, WornSlot } from "../types.js";
 import { gemCell, iconHtml, itemCell } from "./itemIcon.js";
-import { armedLook } from "./manaSeed.js";
+import { armedLook, weaponRarityGlow } from "./manaSeed.js";
 import { mountHeroPortrait } from "./heroPortrait.js";
 
 const SLOTS: Array<{ id: WornSlot; label: string }> = [
@@ -59,8 +59,9 @@ export function renderHeroSheet(
   const tab = root.dataset.tab === "gems" ? "gems" : "gear";
   const life = Math.round(stats.maxHp);
 
+  const rank = rankColor(hero.rarity);
   root.innerHTML = `
-    <section class="hero-card">
+    <section class="hero-card" style="--rank:${rank}">
       <header class="hero-card-title">Details</header>
       <div class="hero-card-body">
         <dl class="hero-stats">
@@ -106,7 +107,8 @@ export function renderHeroSheet(
   const canvas = root.querySelector<HTMLCanvasElement>(".hero-portrait");
   if (canvas) {
     const look = armedLook(hero.defId, hero.gems);
-    stops.set(root, mountHeroPortrait(canvas, look));
+    const glow = hero.equipment.mainHand ? weaponRarityGlow(hero.equipment.mainHand.rarity) : null;
+    stops.set(root, mountHeroPortrait(canvas, look, 2, glow));
   }
 
   const panels = Array.from(root.querySelectorAll<HTMLElement>(".hero-panel"));
@@ -136,6 +138,10 @@ export function renderHeroSheet(
       onChange();
     });
   });
+}
+
+function rankColor(rarity: Rarity): string {
+  return `#${weaponRarityGlow(rarity).color.toString(16).padStart(6, "0")}`;
 }
 
 function statRow(label: string, value: string): string {

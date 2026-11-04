@@ -30,7 +30,7 @@ Do not add Arcade Physics. `BattleRuntime` owns positions, range, and attacks. T
 
 ## Battle flow
 
-One map, two routes, one castle, 20 waves. The dirt road is one tile wide, painted from each route's waypoints. Tiles beside it, including placeable ones, stay grass. NPCs do not search the grid. They walk that waypoint list from the first point to the last, so a different map runs from start to destination when its routes say so. The player picks heroes from the roster and places them on green-border tiles. The attack-range box is hidden once a hero is placed. Fight runs waves. Each wave spends 1 energy. A new account has 100, and that is the cap. Between waves the battle pauses so the player can move heroes, change gear, or double-click a hero to take them off the map. Castle HP at 0, or the boss reaching the castle, ends the run. Clearing wave 20 opens the spoils inventory: merge 5 matching items, 3 identical gems, or 3 copies of the same hero below mythic. A clear has a 5% chance to drop an energy battery of 1, 2, or 5. Items, gems, and fragments also drop at 5%.
+One map, two routes, one castle, 20 waves. The dirt road is one tile wide, painted from each route's waypoints. Tiles beside it, including placeable ones, stay grass. NPCs do not search the grid. They walk that waypoint list from the first point to the last, so a different map runs from start to destination when its routes say so. The player picks heroes from the roster and places them on green-border tiles. The attack-range box is hidden once a hero is placed. Fight runs waves. Each wave spends 1 energy. A new account has 100, and that is the cap. Between waves the battle pauses so the player can move heroes, change gear, or double-click a hero to take them off the map. Castle HP at 0, or the boss reaching the castle, ends the run. Clearing wave 20 opens spoils for the loot that run dropped. Blacksmith merges 5 matching items or 3 identical gems. Hideout merges 3 copies of the same hero below mythic. A clear has a 5% chance to drop an energy battery of 1, 2, or 5. Items, gems, and fragments also drop at 5%.
 
 Gem sockets belong to the hero. Count follows rarity: normal 1, magic 2, rare 3, unique 4, legendary 5, mythic 6. The testing roster starts every hero at mythic with the five imbued gems socketed.
 
@@ -52,7 +52,7 @@ Row order is not the same on every page. Use the helpers in `manaSeed.ts`. Do no
 
 Paper-doll layers, bottom to top: `0bas` body, `1out` outfit, `4har` hair, `6tla` weapon. Weapon depth flips per frame (`weaponInFront`). There is no staff in this demo. Speed uses a sword, damagers an axe, mages a mace.
 
-One socketed imbued gem recolors the weapon: lightning uses the gold sheet, cold the blue sheet, and fire, toxic, and bleed tint the silver sheet because those blade colors are not in the pack. Two or more imbued gems use the brightest weapon sheet, silver `v01`, with no tint.
+One socketed imbued gem recolors the weapon: lightning uses the gold sheet, cold the blue sheet, and fire, toxic, and bleed tint the silver sheet because those blade colors are not in the pack. Two or more imbued gems use the brightest weapon sheet, silver `v01`, with no tint. The equipped weapon's rarity draws a separate pulsing halo on that blade: silver, blue, gold, orange, red, then purple from normal through mythic. The halo does not replace the gem tint.
 
 Heroes idle and stand facing down. On `attack`, face the enemy, play slash, then return to down. Do not face the nearest road tile.
 

@@ -1,7 +1,7 @@
 import { heroDef } from "../data.js";
 import { queryRoster, type RosterQuery, type RosterSort } from "../roster.js";
 import type { HeroArchetype, HeroInstance, PlayerState } from "../types.js";
-import { armedLook } from "./manaSeed.js";
+import { armedLook, weaponRarityGlow } from "./manaSeed.js";
 import { mountHeroPortrait } from "./heroPortrait.js";
 
 const TYPE_BORDER: Record<HeroArchetype, string> = {
@@ -57,7 +57,8 @@ export function bindRosterPanel(
       const hero = player.heroes.find((entry) => entry.id === btn.dataset.select);
       const canvas = btn.querySelector("canvas");
       if (!hero || !canvas) return;
-      stops.push(mountHeroPortrait(canvas, armedLook(hero.defId, hero.gems), 1.24));
+      const glow = hero.equipment.mainHand ? weaponRarityGlow(hero.equipment.mainHand.rarity) : null;
+      stops.push(mountHeroPortrait(canvas, armedLook(hero.defId, hero.gems), 1.24, glow));
     });
     listEl.querySelectorAll<HTMLButtonElement>("[data-fav]").forEach((btn) => {
       btn.addEventListener("click", (ev) => {

@@ -1,6 +1,6 @@
 /** Mana Seed character base (free demo). One body, layered paper-doll parts. */
 
-import type { ImbuedElement } from "../types.js";
+import type { ImbuedElement, Rarity } from "../types.js";
 
 export const FRAME = 64;
 export const SHEET_COLS = 8;
@@ -137,6 +137,32 @@ export function armedLook(defId: string, gems: ReadonlyArray<{ family: string } 
   const look = heroLook(defId);
   const weapon = weaponForImbued(look.weapon, socketedImbued(gems));
   return { ...look, weapon: weapon.code, weaponTint: weapon.tint };
+}
+
+/** Soft halo on the equipped weapon. Stronger and more saturated as rarity climbs. */
+export interface WeaponGlow {
+  color: number;
+  /** Additive rim used when the WebGL glow is unavailable. */
+  alpha: number;
+  /** Portrait shadow blur, in pixels. */
+  blur: number;
+  /** WebGL glow reach outside the blade. */
+  outer: number;
+  /** WebGL glow along the blade edge. */
+  inner: number;
+}
+
+const WEAPON_GLOW: Record<Rarity, WeaponGlow> = {
+  normal: { color: 0xd5dbe6, alpha: 0.4, blur: 4, outer: 1.15, inner: 0.15 },
+  magic: { color: 0x4aa3ff, alpha: 0.55, blur: 6, outer: 3, inner: 0.55 },
+  rare: { color: 0xffd15a, alpha: 0.6, blur: 7, outer: 3.4, inner: 0.7 },
+  unique: { color: 0xff9a3c, alpha: 0.66, blur: 8, outer: 3.8, inner: 0.85 },
+  legendary: { color: 0xe24b4b, alpha: 0.72, blur: 9, outer: 4.2, inner: 1 },
+  mythic: { color: 0xb56bff, alpha: 0.8, blur: 11, outer: 5, inner: 1.3 },
+};
+
+export function weaponRarityGlow(rarity: Rarity): WeaponGlow {
+  return WEAPON_GLOW[rarity];
 }
 
 const DEFAULT_ENEMY = ENEMY_LOOKS.troop!;

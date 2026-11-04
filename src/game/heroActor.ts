@@ -13,6 +13,7 @@ import {
   type Facing,
   type HeroLook,
   type Page,
+  type WeaponGlow,
 } from "./manaSeed.js";
 
 const ORIGIN_Y = FEET_ROW / FRAME;
@@ -25,6 +26,9 @@ export class HeroActor {
   private readonly outfit: Phaser.GameObjects.Sprite;
   private readonly hair: Phaser.GameObjects.Sprite;
   private readonly weapon: Phaser.GameObjects.Sprite;
+  private readonly halo: Phaser.GameObjects.Sprite | null;
+  private readonly glowAlpha: number;
+  private glowClock = 0;
   private readonly label: Phaser.GameObjects.Text;
   private combat = false;
   private facing: Facing = 0;
@@ -42,6 +46,7 @@ export class HeroActor {
     name: string,
     selected: boolean,
     weaponTint = 0xffffff,
+    glow?: WeaponGlow | null,
   ) {
     const pos = worldToScreen(wx, wy);
     this.look = look;
@@ -57,6 +62,15 @@ export class HeroActor {
     this.hair = layerSprite(scene, textureKey("p1", "4har", look.hair)).setDepth(5);
     this.weapon = layerSprite(scene, textureKey("pONE2", "6tla", look.weapon)).setDepth(2);
     this.weapon.setVisible(false);
+    this.glowAlpha = glow?.alpha ?? 0;
+    this.halo = glow ? layerSprite(scene, textureKey("pONE2", "6tla", look.weapon)).setDepth(1) : null;
+    if (this.halo && glow) {
+      this.halo.setBlendMode(Phaser.BlendModes.ADD);
+      this.halo.setTint(glow.color);
+      this.halo.setAlpha(glow.alpha);
+      this.halo.setScale(SPRITE_SCALE * 1.18);
+      this.halo.setVisible(false);
+    }
 
     this.label = scene.add
       .text(0, 8, name, {
@@ -71,7 +85,9 @@ export class HeroActor {
       .setDepth(6)
       .setVisible(selected);
 
-    this.root.add([shadow, this.weapon, this.body, this.outfit, this.hair, this.label]);
+    const layers: Phaser.GameObjects.GameObject[] = [shadow, this.weapon, this.body, this.outfit, this.hair, this.label];
+    if (this.halo) layers.splice(1, 0, this.halo);
+    this.root.add(layers);
     this.applyFrame();
   }
 
@@ -93,6 +109,11 @@ export class HeroActor {
   }
 
   tick(delta: number): void {
+    if (this.halo?.visible) {
+      this.glowClock += delta;
+      const wave = 0.62 + 0.38 * Math.sin(this.glowClock / 260);
+      this.halo.setAlpha(this.glowAlpha * wave);
+    }
     const current = this.frames[this.frame];
     if (!current) return;
     this.elapsed += delta;
@@ -133,12 +154,19 @@ export class HeroActor {
     bind(this.hair, page, "4har", this.look.hair, index, pageChanged);
     if (page === "p1") {
       this.weapon.setVisible(false);
+      this.halo?.setVisible(false);
       return;
     }
     this.weapon.setVisible(true);
     bind(this.weapon, page, "6tla", this.look.weapon, index, pageChanged);
     this.weapon.setTint(this.weaponTint);
-    this.weapon.setDepth(weaponInFront(page, cell.col, cell.row) ? 6 : 2);
+    const depth = weaponInFront(page, cell.col, cell.row) ? 6 : 2;
+    this.weapon.setDepth(depth);
+    if (this.halo) {
+      this.halo.setVisible(true);
+      bind(this.halo, page, "6tla", this.look.weapon, index, pageChanged);
+      this.halo.setDepth(depth - 0.5);
+    }
     this.body.setDepth(3);
     this.outfit.setDepth(4);
     this.hair.setDepth(5);
